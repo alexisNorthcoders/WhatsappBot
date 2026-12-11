@@ -37,6 +37,9 @@ import { createAgentRunnerIntegration } from './whatsapp/agentRunner/index.ts';
 import { startRedditCronDigest } from './whatsapp/agents/redditCronDigest.ts';
 import { startCalendarNudges, stopCalendarNudges } from './whatsapp/calendar/nudgeScheduler.ts';
 import { startDailyBriefing, stopDailyBriefing } from './whatsapp/briefing/briefingScheduler.ts';
+import { createLinkWatch } from './whatsapp/linkHealth/linkWatch.ts';
+import { appendLinkEvent, linkLogPath } from './whatsapp/linkHealth/linkLog.ts';
+import { createAlertEmailSender } from './whatsapp/linkHealth/alertEmail.ts';
 import dotenv from 'dotenv';
 import type { Boom } from '@hapi/boom';
 dotenv.config();
@@ -82,6 +85,23 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let waSocket: WASocket | null = null;
 /** Resets on successful `connection === 'open'`; used for exponential backoff on transient closes. */
 let reconnectAttempt = 0;
+
+const linkWatch = createLinkWatch({
+  sendEmail: createAlertEmailSender(),
+  recordEvent: (e) => appendLinkEvent(linkLogPath(), e),
+  downAlertMs: (parseInt(process.env.WHATSAPP_DOWN_ALERT_MIN || '', 10) || 15) * 60_000,
+  // a code dies with its socket: Baileys ends it after 6 QR refs (~160s), and WhatsApp's
+  // server drops an unpaired socket at ~210s anyway (measured), so a longer qrTimeout won't help
+  codeValidMs: 150_000,
+  logger,
+});
+setInterval(() => void linkWatch.tick(), 60_000);
+
+/** MY_PHONE as the bare digits a pairing code request takes. */
+function pairingPhone(): string | null {
+  const digits = String(myPhone || '').split('@')[0].replace(/\D/g, '');
+  return digits || null;
+}
 
 async function startSock() {
   try {
@@ -144,11 +164,14 @@ async function startSock() {
       );
       console.log('📱 Scan the QR code below:');
       qrcode.generate(qr, { small: true });
+      const phone = pairingPhone();
+      if (phone) void linkWatch.pairingNeeded(() => sock.requestPairingCode(phone));
     }
 
     if (connection === 'open') {
       reconnectAttempt = 0;
       logger.info('✅ WhatsApp connected.');
+      void linkWatch.opened();
       void resolveOwnerLids(sock, { logger });
       startCalendarNudges({
         getSocket: () => waSocket,
@@ -183,10 +206,15 @@ async function startSock() {
       const shouldReconnect =
         statusCode !== DisconnectReason.loggedOut && statusCode !== DisconnectReason.forbidden;
 
-      logger.info(
-        { statusCode, reason: statusCode != null ? DisconnectReason[statusCode] : 'unknown', err: lastDisconnect?.error?.message },
-        '❌ Connection closed'
-      );
+      const reasonName = statusCode != null ? DisconnectReason[statusCode] : 'unknown';
+      const err = lastDisconnect?.error as Boom | undefined;
+      logger.info({ statusCode, reason: reasonName, err: err?.message }, '❌ Connection closed');
+      const data = err?.data ? ` ${JSON.stringify(err.data).slice(0, 200)}` : '';
+      linkWatch.closed({
+        statusCode,
+        reason: `${statusCode ?? '?'} ${reasonName ?? 'unknown'}: ${err?.message ?? 'no error'}${data}`,
+        loggedOut: statusCode === DisconnectReason.loggedOut,
+      });
 
       if (shouldReconnect) {
         if (reconnectTimer) clearTimeout(reconnectTimer);
