@@ -21,9 +21,7 @@ export type OrchestratorPorts = {
     clear(chatId: string): Promise<number>;
   };
   ai: {
-    visionText(b64: string): Promise<string | null>;
-    visionTextHigh(b64: string): Promise<string | null>;
-    visionHelp(b64: string): Promise<string | null>;
+    visionAsk(b64: string, prompt: string): Promise<string | null>;
     assistant(userText: string, prior: ChatTurn[]): Promise<string>;
   };
   routes: {
@@ -43,6 +41,14 @@ export type OrchestratorPorts = {
     missedReport(): Promise<string>;
   };
 };
+
+/** An image's caption is the question; `Text` and no caption are shortcuts. */
+function imagePrompt(caption: string): string {
+  const c = caption.trim();
+  if (!c) return 'Describe this image.';
+  if (c.toLowerCase() === 'text') return 'Scan the image and extract the text.';
+  return c;
+}
 
 export function createMessageOrchestrator(ports: OrchestratorPorts) {
   /**
@@ -106,25 +112,9 @@ export function createMessageOrchestrator(ports: OrchestratorPorts) {
     }, 'Processing message');
 
     if (raw.message?.imageMessage) {
-      const buffer = await ports.media.downloadImageBuffer(m);
-      if (m.text.startsWith('Text high')) {
-        const res = await ports.ai.visionTextHigh(buffer.toString('base64'));
-        await ports.messaging.sendText(m.chatId, res!);
-      } else if (m.text.startsWith('Text')) {
-        const res = await ports.ai.visionText(buffer.toString('base64'));
-        await ports.messaging.sendText(m.chatId, res!);
-      } else if (m.text.startsWith('Help')) {
-        const res = await ports.ai.visionHelp(buffer.toString('base64'));
-        await ports.messaging.sendText(m.chatId, res!);
-      } else if (!m.text) {
-        await ports.messaging.sendText(
-          m.chatId,
-          'Add a caption when sending an image:\n' +
-            '• *Text* — extract text\n' +
-            '• *Text high* — higher-quality extraction\n' +
-            '• *Help* — describe / get help with the image',
-        );
-      }
+      const b64 = (await ports.media.downloadImageBuffer(m)).toString('base64');
+      const res = await ports.ai.visionAsk(b64, imagePrompt(m.text));
+      await ports.messaging.sendText(m.chatId, res!);
       return;
     }
 

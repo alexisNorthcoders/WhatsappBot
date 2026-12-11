@@ -33,11 +33,11 @@ const helpCommand: Command<TextSender> = async (sock, sender) => {
 
 ━━━━━━━━━━━━━━━━━━━━━━
 *Image Commands*
-(send an image with a caption)
+(send an image, the caption is your question)
 ━━━━━━━━━━━━━━━━━━━━━━
 • *Text* — Extract text from image
-• *Text high* — High-quality text extraction
-• *Help* — Analyse / get help with image content
+• no caption — Describe the image
+• *anything else* — Your question about the image (e.g. "what is this?", "solve this maths problem", "list just the colours")
 
 ━━━━━━━━━━━━━━━━━━━━━━
 *Smart Agents*

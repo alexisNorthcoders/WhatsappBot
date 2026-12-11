@@ -1,7 +1,7 @@
 import restartCommand from '../commands/restart.ts';
 import { spriteIterateCommand } from '../commands/sprite.ts';
 import { lidExtraJidsHint, secondPhoneJid } from '../whatsAppActorAllowlist.ts';
-import { getWeatherData, deepInfraAPI, vision, visionQuality, visionHelp, assistantgenerateResponse } from '../../models/models.ts';
+import { getWeatherData, deepInfraAPI, visionAsk, assistantgenerateResponse } from '../../models/models.ts';
 import { pickRandomTopic } from '../../data/helper.ts';
 import { topics } from '../../data/topics.ts';
 import { getMessages, appendMessage, clearMessages } from '../chatMemory.ts';
@@ -160,9 +160,7 @@ export function createProductionPorts(deps: ProductionPortsDeps): OrchestratorPo
       clear: clearMessages,
     },
     ai: {
-      visionText: (b64) => vision(b64),
-      visionTextHigh: (b64) => visionQuality(b64),
-      visionHelp: (b64) => visionHelp(b64),
+      visionAsk: (b64, prompt) => visionAsk(b64, prompt),
       assistant: (userText, prior) => assistantgenerateResponse(userText, prior),
     },
     routes: {

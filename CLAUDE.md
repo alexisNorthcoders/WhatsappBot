@@ -67,7 +67,7 @@ hexagonal/ports architecture:
   factory out (see `test/messageOrchestrator.test.ts`) to test orchestration logic without a
   socket.
 - `createMessageOrchestrator.ts` — the actual routing decision tree, in priority order:
-  1. inbound image + caption (`Text`/`Text high`/`Help` → vision commands)
+  1. inbound image → one vision call; the caption is the prompt (`Text` → extract text, no caption → describe)
   2. `sprite+` prefix → iterate-on-last-image command
   3. `briefing` from an allowlisted sender → the Briefing (`whatsapp/briefing/buildBriefing.ts`:
      weather plus the "what's on today" list, via `reminderList` in `manageReminders.ts`);

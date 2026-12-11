@@ -255,14 +255,14 @@ export async function assistantgenerateResponse(
     throw new Error('Error generating response');
   }
 }
-export async function visionQuality(base64: string) {
+export async function visionAsk(base64: string, prompt: string) {
   const response = await openai.chat.completions.create({
     model: DEFAULT_CHAT_MODEL,
     messages: [
       {
         role: "user",
         content: [
-          { type: "text", text: "Scan the image and extract the text." },
+          { type: "text", text: prompt },
           {
             type: "image_url",
             image_url: {
@@ -274,54 +274,6 @@ export async function visionQuality(base64: string) {
       },
     ],
     ...openaiChatTokenOpts(DEFAULT_CHAT_MODEL, 10000),
-  });
-  console.log(response.usage)
-  console.log(`Total cost: $${calculateCost(response.usage!)}`)
-  return response.choices[0].message.content;
-}
-export async function vision(base64: string) {
-  const response = await openai.chat.completions.create({
-    model: DEFAULT_CHAT_MODEL,
-    messages: [
-      {
-        role: "user",
-        content: [
-          { type: "text", text: "Scan the image and extract the text." },
-          {
-            type: "image_url",
-            image_url: {
-              "url": `data:image/jpeg;base64,${base64}`,
-              "detail": "low"
-            },
-          },
-        ],
-      },
-    ],
-    ...openaiChatTokenOpts(DEFAULT_CHAT_MODEL, 1500),
-  });
-  console.log(response.usage)
-  console.log(`Total cost: $${calculateCost(response.usage!)}`)
-  return response.choices[0].message.content;
-}
-export async function visionHelp(base64: string) {
-  const response = await openai.chat.completions.create({
-    model: DEFAULT_CHAT_MODEL,
-    messages: [
-      {
-        role: "user",
-        content: [
-          { type: "text", text: "The image will be coding exercise in python. Help me solve it. Only give me the code." },
-          {
-            type: "image_url",
-            image_url: {
-              "url": `data:image/jpeg;base64,${base64}`,
-              "detail": "high"
-            },
-          },
-        ],
-      },
-    ],
-    ...openaiChatTokenOpts(DEFAULT_CHAT_MODEL, 1500),
   });
   console.log(response.usage)
   console.log(`Total cost: $${calculateCost(response.usage!)}`)

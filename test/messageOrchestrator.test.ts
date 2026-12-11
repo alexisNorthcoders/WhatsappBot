@@ -50,17 +50,9 @@ function basePorts(
       clear: async () => 0,
     },
     ai: {
-      visionText: async () => {
-        log.push({ op: 'visionText' });
-        return 'vt';
-      },
-      visionTextHigh: async () => {
-        log.push({ op: 'visionTextHigh' });
-        return 'vth';
-      },
-      visionHelp: async () => {
-        log.push({ op: 'visionHelp' });
-        return 'vh';
+      visionAsk: async (_b64, prompt) => {
+        log.push({ op: 'visionAsk', prompt });
+        return 'va';
       },
       assistant: async (t) => {
         log.push({ op: 'assistant', t });
@@ -150,42 +142,33 @@ describe('createMessageOrchestrator', () => {
     assert(!log.includes('sprite'), 'sprite must not run');
   });
 
-  it('image caption Text high uses visionTextHigh before visionText', async () => {
-    const log: LogEntry[] = [];
-    const ports = basePorts({ __log: log });
-    const { handleInbound } = createMessageOrchestrator(ports);
-    await handleInbound(
-      fakeInbound({
-        text: 'Text high please',
-        features: { hasImage: true },
-        raw: {
-          key: { remoteJid: '111@s.whatsapp.net', id: '1', fromMe: false },
-          message: { imageMessage: { caption: 'Text high please' } },
-        },
-      }),
-    );
-    assert.deepEqual(
-      log.filter(isOp).map((x) => x.op),
-      ['downloadImage', 'visionTextHigh', 'sendText'],
-    );
-  });
-
-  it('image caption Help uses visionHelp', async () => {
-    const log: LogEntry[] = [];
-    const ports = basePorts({ __log: log });
-    const { handleInbound } = createMessageOrchestrator(ports);
-    await handleInbound(
-      fakeInbound({
-        text: 'Help me',
-        features: { hasImage: true },
-        raw: {
-          key: { remoteJid: '111@s.whatsapp.net', id: '1', fromMe: false },
-          message: { imageMessage: { caption: 'Help me' } },
-        },
-      }),
-    );
-    assert(log.some((e) => isOp(e) && e.op === 'visionHelp'));
-  });
+  for (const [caption, prompt] of [
+    ['', 'Describe this image.'],
+    [' text ', 'Scan the image and extract the text.'],
+    ['Help', 'Help'],
+    ['help me solve this math problem', 'help me solve this math problem'],
+    ['Text in red only, translate to English', 'Text in red only, translate to English'],
+  ]) {
+    it(`image caption ${JSON.stringify(caption)} asks the vision model ${JSON.stringify(prompt)}`, async () => {
+      const log: LogEntry[] = [];
+      const ports = basePorts({ __log: log });
+      const { handleInbound } = createMessageOrchestrator(ports);
+      await handleInbound(
+        fakeInbound({
+          text: caption,
+          features: { hasImage: true },
+          raw: {
+            key: { remoteJid: '111@s.whatsapp.net', id: '1', fromMe: false },
+            message: { imageMessage: { caption } },
+          },
+        }),
+      );
+      assert.deepEqual(
+        log.filter(isOp).map((x) => x.op === 'visionAsk' ? [x.op, x.prompt] : [x.op]),
+        [['downloadImage'], ['visionAsk', prompt], ['sendText']],
+      );
+    });
+  }
 
   it('falls through to assistant when nothing else handles', async () => {
     const log: LogEntry[] = [];

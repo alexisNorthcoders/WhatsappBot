@@ -23,9 +23,7 @@ function recordingPorts(log: Recorded[]): OrchestratorPorts {
     media: { downloadImageBuffer: async () => Buffer.alloc(0) },
     chatMemory: { get: async () => [], append: async () => {}, clear: async () => 0 },
     ai: {
-      visionText: async () => '',
-      visionTextHigh: async () => '',
-      visionHelp: async () => '',
+      visionAsk: async () => '',
       assistant: async () => 'ai-reply',
     },
     routes: {
