@@ -6,3 +6,5 @@ Portfolio
 .auth
 logs/
 assets
+# Real photos for the verify harness stay on the Pi (public repo)
+.claude/skills/verify/fixtures/serial.*

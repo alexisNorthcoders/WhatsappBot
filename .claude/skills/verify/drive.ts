@@ -2,6 +2,7 @@
  * Drive the real bot pipeline with synthetic WhatsApp messages, without a socket.
  *
  *   node --no-deprecation .claude/skills/verify/drive.ts "<message>" ["<next message>" ...] [--as owner|second|stranger] [--chat <jid>]
+ *   node --no-deprecation .claude/skills/verify/drive.ts --image <file> ["<caption>"]
  *
  * Several messages run in order, in one chat and one process, so chat memory and numbered lists
  * carry over between them as they do in the live bot.
@@ -10,10 +11,14 @@
  * socket that records replies instead of sending them. External systems (OpenAI, DeepInfra, Hue,
  * Joplin, Google Calendar, Gmail) are real. agent-runner is read-only: `claude…` text is recorded,
  * never forwarded, since a forward would start a real Claude run.
+ *
+ * With --image, each message is an image carrying the text as its caption (no text: one image with
+ * no caption). Only the media download is faked: it returns the file instead of fetching and
+ * decrypting from WhatsApp's CDN, which needs a real message's media key.
  */
 import dotenv from 'dotenv';
 import pino from 'pino';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -32,11 +37,13 @@ const { initializeLightCache } = await import('../../../hue/index.ts');
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { as: { type: 'string', default: 'owner' }, chat: { type: 'string' } },
+  options: { as: { type: 'string', default: 'owner' }, chat: { type: 'string' }, image: { type: 'string' } },
 });
+const image = values.image ? readFileSync(path.resolve(values.image)) : null;
 const texts = positionals.map((t) => t.trim()).filter(Boolean);
+if (image && !texts.length) texts.push('');
 if (!texts.length) {
-  console.error('usage: drive.ts "<message>" ["<next message>" ...] [--as owner|second|stranger] [--chat <jid>]');
+  console.error('usage: drive.ts "<message>" ["<next message>" ...] [--as owner|second|stranger] [--chat <jid>] [--image <file>]');
   process.exit(2);
 }
 
@@ -100,7 +107,8 @@ const handler = createBaileysMessageHandler({
     createProductionPorts({
       sock: sock as unknown as Parameters<typeof createProductionPorts>[0]['sock'],
       downloadMediaMessage: (async () => {
-        throw new Error('verify harness: images are not supported');
+        if (!image) throw new Error('verify harness: no --image given');
+        return image;
       }) as unknown as Parameters<typeof createProductionPorts>[0]['downloadMediaMessage'],
       logger,
       commands,
@@ -118,7 +126,7 @@ try {
     turn += 1;
     const message = {
       key: { id: `VERIFY${Date.now()}${turn}`, remoteJid: chatId, participant: actorId, fromMe: false },
-      message: { conversation: text },
+      message: image ? { imageMessage: { caption: text, mimetype: 'image/jpeg' } } : { conversation: text },
       messageTimestamp: Math.floor(Date.now() / 1000),
     } as unknown as WAMessage;
     await handler.handleUpsert({ messages: [message], type: 'notify' });
@@ -128,7 +136,7 @@ try {
 }
 
 const evidence = {
-  input: { texts, as: values.as, actorId, chatId },
+  input: { texts, image: values.image ?? null, as: values.as, actorId, chatId },
   startedAt: startedAt.toISOString(),
   durationMs: Date.now() - startedAt.getTime(),
   sent,
@@ -140,7 +148,7 @@ const evidenceFile = path.join(outDir, `${stamp}.json`);
 writeFileSync(evidenceFile, JSON.stringify(evidence, null, 2));
 
 texts.forEach((text, i) => {
-  console.log(`[${i + 1}] ${text}`);
+  console.log(`[${i + 1}] ${image ? `<image ${values.image}> ` : ''}${text}`);
   const replies = sent.filter((s) => s.turn === i + 1);
   for (const s of replies) {
     const c = s.content as { text?: string };

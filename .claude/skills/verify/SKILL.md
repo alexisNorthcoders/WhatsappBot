@@ -30,6 +30,7 @@ node --no-deprecation .claude/skills/verify/drive.ts "<message text>"
 node --no-deprecation .claude/skills/verify/drive.ts --as second "<message text>"
 node --no-deprecation .claude/skills/verify/drive.ts --as stranger "<message text>"
 node --no-deprecation .claude/skills/verify/drive.ts "<first message>" "<second message>"
+node --no-deprecation .claude/skills/verify/drive.ts --image <file> ["<caption>"]
 ```
 
 - `--as owner` (default) sends from `MY_PHONE`, `second` from `SECOND_PHONE`, `stranger` from an unlisted number.
@@ -38,7 +39,7 @@ node --no-deprecation .claude/skills/verify/drive.ts "<first message>" "<second 
 - stdout prints each message as `[N] <text>`, its replies as `→ <chat>` followed by the text, or `(no reply sent)`, then the evidence path. Exit code 1 means the harness itself threw.
 - The handler catches errors inside a journey and replies `Sorry, there was an error processing your message...`. That reply is a failure, not a pass. Read the log for the cause.
 - `claude…` messages are recorded in `forwardedToAgentRunner` and answered with `[verify] not forwarded to agent-runner`. A real forward would start a Claude run. Only `!restart`'s runner check calls the real agent-runner, and only `/status`.
-- Images are not supported. The vision routes need a real media download.
+- `--image <file>` sends each message as that image with the text as its caption (no text: one uncaptioned image). See `features/images.md`.
 
 ## Evidence
 
