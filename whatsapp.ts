@@ -86,17 +86,13 @@ let waSocket: WASocket | null = null;
 /** Resets on successful `connection === 'open'`; used for exponential backoff on transient closes. */
 let reconnectAttempt = 0;
 
-/**
- * How long each pairing QR ref lives (Baileys' default is 60s, then 20s). An unpaired socket
- * closes once its 6 refs run out, and an emailed pairing code dies with it.
- */
-const UNPAIRED_QR_TIMEOUT_MS = 180_000;
-
 const linkWatch = createLinkWatch({
   sendEmail: createAlertEmailSender(),
   recordEvent: (e) => appendLinkEvent(linkLogPath(), e),
   downAlertMs: (parseInt(process.env.WHATSAPP_DOWN_ALERT_MIN || '', 10) || 15) * 60_000,
-  codeValidMs: 6 * UNPAIRED_QR_TIMEOUT_MS,
+  // a code dies with its socket: Baileys ends it after 6 QR refs (~160s), and WhatsApp's
+  // server drops an unpaired socket at ~210s anyway (measured), so a longer qrTimeout won't help
+  codeValidMs: 150_000,
   logger,
 });
 setInterval(() => void linkWatch.tick(), 60_000);
@@ -127,7 +123,6 @@ async function startSock() {
     
     // Connection settings
     connectTimeoutMs: 60_000,
-    qrTimeout: UNPAIRED_QR_TIMEOUT_MS,
     defaultQueryTimeoutMs: 60_000,
     emitOwnEvents: true,
     markOnlineOnConnect: true,
